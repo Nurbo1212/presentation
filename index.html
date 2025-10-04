@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Поведенческие паттерны — мини-презентация</title>
+<style>
+  :root{
+    --bg:#0b0d10; --panel:#0f1216; --ink:#e9eef5; --muted:#9aa7b3;
+    --accent:#6ee7ff; --accent-2:#b693ff; --ok:#7af7c8; --warn:#ffd166; --bad:#ff9b9b;
+    --ring: 0 0 0 2px color-mix(in oklab, var(--accent) 40%, transparent);
+    --radius:14px;
+  }
+  @media (prefers-color-scheme: light){
+    :root{ --bg:#f7f8fb; --panel:#ffffff; --ink:#0f1720; --muted:#5f6b76;
+           --accent:#007aff; --accent-2:#7a5cff; --ok:#00c26f; --warn:#b88400; --bad:#c23434; }
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:radial-gradient(1200px 800px at 20% -10%, color-mix(in oklab, var(--accent) 10%, transparent), transparent),
+               radial-gradient(1000px 700px at 120% 20%, color-mix(in oklab, var(--accent-2) 10%, transparent), transparent),
+               var(--bg);
+    color:var(--ink); font:500 16px/1.5 system-ui, -apple-system, Segoe UI, Roboto, Inter, Arial;
+    -webkit-font-smoothing:antialiased; text-rendering:optimizeLegibility;
+  }
+
+  /* Layout */
+  .wrap{display:grid; grid-template-columns: 280px 1fr; min-height:100dvh;}
+  nav{
+    position:sticky; top:0; align-self:start; height:100dvh; overflow:auto;
+    padding:20px; border-right:1px solid color-mix(in oklab, var(--muted) 20%, transparent);
+    backdrop-filter:saturate(110%) blur(6px);
+  }
+  .logo{display:flex; gap:10px; align-items:center; font-weight:800; letter-spacing:.2px; margin-bottom:14px}
+  .logo i{width:26px; height:26px; border-radius:8px; background:linear-gradient(135deg,var(--accent),var(--accent-2)); box-shadow:0 6px 24px color-mix(in oklab, var(--accent) 25%, transparent)}
+  .desc{color:var(--muted); font-size:13px; margin:6px 0 14px}
+  .search{position:relative; margin:10px 0 18px}
+  .search input{
+    width:100%; padding:10px 12px 10px 34px; border-radius:10px; border:1px solid color-mix(in oklab, var(--muted) 25%, transparent);
+    background:var(--panel); color:var(--ink); outline:none; transition:border-color .2s ease;
+  }
+  .search svg{position:absolute; left:9px; top:9px; opacity:.6}
+  .tree{display:grid; gap:6px}
+  .tree a{
+    display:flex; align-items:center; gap:8px; padding:8px 10px; border-radius:10px;
+    color:var(--ink); text-decoration:none; opacity:.9; transition:transform .15s ease, background-color .2s ease, opacity .2s;
+  }
+  .tree a:hover{background:color-mix(in oklab, var(--accent) 7%, transparent); transform:translateX(2px)}
+  .tree a.active{background:color-mix(in oklab, var(--accent) 15%, transparent)}
+  .badge{font-size:11px; padding:2px 8px; border-radius:999px; color:var(--panel); background:var(--accent); margin-left:auto}
+
+  main{padding:28px clamp(14px, 3.5vw, 32px) 80px; display:grid; gap:24px}
+  section{
+    background:color-mix(in oklab, var(--panel) 92%, transparent);
+    border:1px solid color-mix(in oklab, var(--muted) 20%, transparent);
+    border-radius:var(--radius);
+    padding:22px;
+    box-shadow:0 20px 60px rgba(0,0,0,.10);
+    opacity:0; transform:translateY(10px) scale(.99); transition:opacity .5s ease, transform .5s cubic-bezier(.2,.7,.2,1);
+    will-change:transform, opacity;
+  }
+  section.revealed{opacity:1; transform:none}
+  section h2{margin:0 0 6px; font-size:24px; letter-spacing:.2px}
+  .meta{color:var(--muted); font-size:13px; display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-bottom:12px}
+  .pill{border:1px solid color-mix(in oklab, var(--muted) 30%, transparent); padding:3px 8px; border-radius:999px}
+  .grid{display:grid; gap:14px; grid-template-columns: repeat(12,1fr)}
+  .grid > *{grid-column: span 12}
+  @media (min-width: 980px){
+    .grid .col-5{grid-column:span 5}
+    .grid .col-7{grid-column:span 7}
+  }
+  .card{
+    background:var(--panel); border:1px dashed color-mix(in oklab, var(--muted) 30%, transparent);
+    border-radius:12px; padding:14px; display:grid; gap:8px;
+  }
+  .ok{color:var(--ok)} .warn{color:var(--warn)} .bad{color:var(--bad)}
+
+  /* Code */
+  pre{margin:0; overflow:auto; border-radius:10px; border:1px solid color-mix(in oklab, var(--muted) 25%, transparent); background:#0a0c0f; color:#e8f0ff; padding:12px}
+  code{font:600 12.5px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace}
+  /* poor-man highlighting */
+  .kw{color:#9cdcfe} .fn{color:#c586c0} .var{color:#4fc1ff} .str{color:#ce9178} .cm{color:#6a9955}
+  .hl{outline: var(--ring); border-radius:10px}
+
+  /* Footer controls */
+  .controls{
+    position:fixed; inset:auto 16px 16px; display:flex; gap:8px; align-items:center; z-index:40;
+  }
+  .btn{
+    border:1px solid color-mix(in oklab, var(--muted) 25%, transparent);
+    background:var(--panel); color:var(--ink); padding:10px 12px; border-radius:10px;
+    display:flex; align-items:center; gap:8px; cursor:pointer; transition:transform .12s ease, background-color .2s ease;
+  }
+  .btn:active{transform:translateY(1px)}
+  .btn[disabled]{opacity:.4; pointer-events:none}
+  .ghost{background:transparent}
+  .hint{font-size:12px; color:var(--muted)}
+  .progress{
+    position:fixed; left:0; top:0; height:3px; width:0%;
+    background:linear-gradient(90deg,var(--accent),var(--accent-2));
+    box-shadow:0 0 20px color-mix(in oklab, var(--accent) 45%, transparent);
+    z-index:50; transition:width .2s ease;
+  }
+
+  .kbd{font:700 10px/1 monospace; padding:3px 6px; border-radius:6px; border:1px solid color-mix(in oklab, var(--muted) 35%, transparent)}
+
+  /* Spotlight search result */
+  mark{background:color-mix(in oklab, var(--accent) 30%, transparent); color:inherit; padding:0 3px; border-radius:4px}
+
+  @media (prefers-reduced-motion: reduce){
+    *{animation:none !important; transition:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="progress" id="progress"></div>
+<div class="wrap">
+  <nav>
+    <div class="logo"><i></i> Поведенческие <span class="badge">GoF</span></div>
+    <div class="desc">Цель: показать, <b>как объекты общаются</b>, разделяя ответственность и снижая связность.</div>
+    <div class="search">
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M21 21l-4.2-4.2M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15Z" stroke="currentColor" stroke-width="1.5"/></svg>
+      <input id="q" placeholder="Поиск по разделам… (/)">
+    </div>
+    <div class="tree" id="toc">
+      <!-- nav items injected by JS -->
+    </div>
+    <div class="desc" style="margin-top:18px">
+      Навигация: <span class="kbd">↑</span>/<span class="kbd">↓</span> — разделы, <span class="kbd">←</span>/<span class="kbd">→</span> — слайды.
+    </div>
+  </nav>
+
+  <main id="slides">
+    <!-- ШАПКА -->
+   <section data-title="Вступление" class="revealed">
+  <h2>Поведенческие паттерны</h2>
+  <div class="meta">
+    <span class="pill">Коммуникации объектов</span>
+    <span class="pill">Слабая связность</span>
+    <span class="pill">Расширяемость</span>
+  </div>
+  <div class="grid">
+    <div class="card">
+      <b>Введение</b>
+      <div>
+        Поведенческие паттерны (behavioral patterns) — это шаблоны проектирования, которые отвечают за эффективное взаимодействие между объектами в программе. Они помогают организовать коммуникацию между объектами так, чтобы система оставалась гибкой и легко расширяемой.
+        <br><br>
+        Основная цель поведенческих паттернов — **разделить обязанности** между объектами и **минимизировать связность** между ними. Это позволяет изменять сценарии взаимодействия без изменения самих классов.
+        <br><br>
+        Такие паттерны особенно полезны, когда нужно определить, кто инициирует действия, как распространяются данные и каким образом управляется выполнение операций.
+      </div>
+    </div>
+    <div class="card">
+      <b>Участники</b> 
+      <div>1 слайд Strategy — Айпери</div>
+      <div>2 слайд Observer — Ильдар</div>
+      <div>3 слайд Command — Нурболот</div>
+      <div>4 слайд Iterator — Максим</div>
+      <div>5 слайд Mediator — Аминхан</div>
+      <div>6 слайд Memento — Мырзабек</div>
+      <div>7 слайд State — Нурсултан</div>
+    </div>
+    <div class="card">
+      <b>Идея:</b> упорядочить <em>кто кому говорит и о чём</em>. Не менять классы — менять сценарии.
+    </div>
+    <div class="card">
+      <b>Набор:</b> Strategy, Observer, Command, Iterator, Mediator, Memento, State, Template Method, Visitor, Chain of Responsibility, Interpreter.
+    </div>
+    <div class="card">
+      <b>Подсказка выбора:</b> смотри на <u>направление данных</u> и <u>кто принимает решение</u>.
+    </div>
+  </div>
+</section>
+
+
+    <!-- 1. STRATEGY -->
+    <section data-title="Strategy — семейства алгоритмов">
+      <h2>Strategy</h2>
+      <div class="meta"><span class="pill">Подмена алгоритма на лету</span><span class="pill">Композиция &gt; наследование</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b>
+          <ul>
+            <li>Требуется переключать способ расчёта/поведения во время работы.</li>
+            <li>Алгоритмов &gt; 2 и не хочется if/else-лестницу.</li>
+          </ul>
+          <b>Плюсы:</b> <span class="ok">расширяемость</span>, тестируемость. <b>Минусы:</b> <span class="warn">много мелких классов</span>.
+          <pre><code>// UML: Context → Strategy
+// Client sets .setStrategy(new ConcreteStrategyA())
+</code></pre>
+        </div>
+        <div class="card col-7">
+<pre><code><span class="cm">// TypeScript</span>
+<span class="kw">interface</span> <span class="var">Strategy</span> { <span class="fn">calc</span>(a:number,b:number):number }
+<span class="kw">class</span> <span class="var">Add</span> <span class="kw">implements</span> <span class="var">Strategy</span>{ <span class="fn">calc</span>(a,b){<span class="kw">return</span> a+b} }
+<span class="kw">class</span> <span class="var">Mul</span> <span class="kw">implements</span> <span class="var">Strategy</span>{ <span class="fn">calc</span>(a,b){<span class="kw">return</span> a*b} }
+
+<span class="kw">class</span> <span class="var">Context</span>{
+  <span class="kw">constructor</span>(<span class="kw">private</span> s:<span class="var">Strategy</span>){}
+  <span class="fn">setStrategy</span>(s:<span class="var">Strategy</span>){<span class="kw">this</span>.s=s}
+  <span class="fn">exec</span>(a:number,b:number){<span class="kw">return</span> <span class="kw">this</span>.s.<span class="fn">calc</span>(a,b)}
+}
+<span class="kw">const</span> ctx=<span class="kw">new</span> <span class="var">Context</span>(<span class="kw">new</span> <span class="var">Add</span>());
+ctx.<span class="fn">exec</span>(2,3)  <span class="cm">// 5</span>
+ctx.<span class="fn">setStrategy</span>(<span class="kw">new</span> <span class="var">Mul</span>());
+ctx.<span class="fn">exec</span>(2,3)  <span class="cm">// 6</span>
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. OBSERVER -->
+    <section data-title="Observer — события и подписки">
+      <h2>Observer</h2>
+      <div class="meta"><span class="pill">Издатель → многие подписчики</span><span class="pill">Слабая связность</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> уведомлять неизвестное число получателей об изменениях.
+          <b>Плюсы:</b> <span class="ok">реактивность</span>. <b>Минусы:</b> отладка каскадов (<span class="warn">"кто подписан?"</span>).
+          <pre><code>// UML: Subject ⟶⟶ Observer*
+</code></pre>
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">type</span> <span class="var">Unsub</span> = ()=&gt;<span class="kw">void</span>;
+<span class="kw">class</span> <span class="var">Emitter</span>&lt;T&gt;{
+  <span class="kw">private</span> subs = <span class="kw">new</span> Set&lt;(v:T)=&gt;<span class="kw">void</span>&gt;();
+  <span class="fn">subscribe</span>(fn:(v:T)=&gt;<span class="kw">void</span>):<span class="var">Unsub</span>{ <span class="kw">this</span>.subs.add(fn); <span class="kw">return</span> ()=&gt;<span class="kw">this</span>.subs.delete(fn) }
+  <span class="fn">emit</span>(v:T){ <span class="kw">this</span>.subs.forEach(f=&gt;f(v)) }
+}
+<span class="kw">const</span> bus=<span class="kw">new</span> <span class="var">Emitter</span>&lt;<span class="kw">string</span>&gt;();
+<span class="kw">const</span> off=bus.<span class="fn">subscribe</span>(v=&gt;console.<span class="fn">log</span>(<span class="str">'evt:'</span>,v));
+bus.<span class="fn">emit</span>(<span class="str">'ready'</span>); off();
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. COMMAND -->
+    <section data-title="Command — инкапсуляция действий">
+      <h2>Command</h2>
+      <div class="meta"><span class="pill">Отмены/очереди/логирование</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> нужно ставить действия в очередь, отменять и повторять.
+          <b>Плюсы:</b> <span class="ok">undo/redo</span>. <b>Минусы:</b> хранение history (<span class="warn">память</span>).
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">interface</span> <span class="var">Command</span>{ <span class="fn">do</span>():<span class="kw">void</span>; <span class="fn">undo</span>():<span class="kw">void</span> }
+<span class="kw">class</span> <span class="var">InsertText</span> <span class="kw">implements</span> <span class="var">Command</span>{
+  <span class="kw">constructor</span>(<span class="kw">private</span> doc:string[], <span class="kw">private</span> txt:string){}
+  <span class="fn">do</span>(){ <span class="kw">this</span>.doc.push(<span class="kw">this</span>.txt) }
+  <span class="fn">undo</span>(){ <span class="kw">this</span>.doc.pop() }
+}
+<span class="kw">class</span> <span class="var">Invoker</span>{
+  history:<span class="var">Command</span>[]=[]; <span class="fn">run</span>(c:<span class="var">Command</span>){ c.<span class="fn">do</span>(); <span class="kw">this</span>.history.push(c) }
+  <span class="fn">undo</span>(){ <span class="kw">this</span>.history.pop()?.<span class="fn">undo</span>() }
+}
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. ITERATOR -->
+    <section data-title="Iterator — единый обход коллекций">
+      <h2>Iterator</h2>
+      <div class="meta"><span class="pill">for...of</span><span class="pill">ленивость</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> нужен единый API обхода разных структур (деревья, графы).
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">class</span> <span class="var">Range</span> <span class="kw">implements</span> <span class="var">Iterable</span>&lt;number&gt;{
+  <span class="kw">constructor</span>(<span class="kw">private</span> a:number,<span class="kw">private</span> b:number){}
+  [Symbol.<span class="var">iterator</span>](){ <span class="kw">let</span> i=<span class="kw">this</span>.a; <span class="kw">return</span> { <span class="fn">next</span>:()=>({ value:i, done: i++ &gt; <span class="kw">this</span>.b }) } }
+}
+<span class="kw">for</span>(<span class="kw">const</span> n <span class="kw">of</span> <span class="kw">new</span> <span class="var">Range</span>(1,3)){ /* 1,2,3 */ }
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. MEDIATOR -->
+    <section data-title="Mediator — координация без связности">
+      <h2>Mediator</h2>
+      <div class="meta"><span class="pill">Компоненты общаются через посредника</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> много двунаправленных связей «все-со-всеми» — сделать «звезду».
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">class</span> <span class="var">Mediator</span>{
+  inputs:<span class="kw">string</span>[]=[]; log:<span class="kw">string</span>[]=[];
+  <span class="fn">notify</span>(from:<span class="kw">string</span>, msg:<span class="kw">string</span>){ <span class="kw">this</span>.log.push(`${from}: ${msg}`) }
+}
+<span class="kw">const</span> hub=<span class="kw">new</span> <span class="var">Mediator</span>();
+<span class="kw">const</span> A={ <span class="fn">send</span>:(m:<span class="kw">string</span>)=&gt;hub.<span class="fn">notify</span>(<span class="str">'A'</span>,m) };
+<span class="kw">const</span> B={ <span class="fn">send</span>:(m:<span class="kw">string</span>)=&gt;hub.<span class="fn">notify</span>(<span class="str">'B'</span>,m) };
+A.<span class="fn">send</span>(<span class="str">'ping'</span>); B.<span class="fn">send</span>(<span class="str">'pong'</span>);
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. MEMENTO -->
+    <section data-title="Memento — сохранение состояния">
+      <h2>Memento</h2>
+      <div class="meta"><span class="pill">Снимки без нарушения инкапсуляции</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> нужен откат/сохранение без раскрытия внутренностей Originator.
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">class</span> <span class="var">Editor</span>{
+  text=<span class="str">""</span>; <span class="fn">save</span>(){ <span class="kw">return</span> JSON.<span class="fn">stringify</span>({text:<span class="kw">this</span>.text}) }
+  <span class="fn">load</span>(snap:<span class="kw">string</span>){ Object.<span class="fn">assign</span>(<span class="kw">this</span>, JSON.<span class="fn">parse</span>(snap)) }
+}
+<span class="kw">const</span> e=<span class="kw">new</span> <span class="var">Editor</span>(); e.text=<span class="str">"A"</span>;
+<span class="kw">const</span> s=e.<span class="fn">save</span>(); e.text=<span class="str">"B"</span>; e.<span class="fn">load</span>(s); <span class="cm">// "A"</span>
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 7. STATE -->
+    <section data-title="State — поведение зависит от состояния">
+      <h2>State</h2>
+      <div class="meta"><span class="pill">Конечный автомат</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> объект ведёт себя по-разному в разных состояниях, и условных веток становится много.
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">interface</span> <span class="var">AuthState</span>{ <span class="fn">login</span>():<span class="kw">string</span>; <span class="fn">logout</span>():<span class="kw">string</span> }
+<span class="kw">class</span> <span class="var">Guest</span> <span class="kw">implements</span> <span class="var">AuthState</span>{ <span class="fn">login</span>(){<span class="kw">return</span> <span class="str">'→ dashboard'</span>} <span class="fn">logout</span>(){<span class="kw">return</span> <span class="str">'already out'</span>} }
+<span class="kw">class</span> <span class="var">User</span> <span class="kw">implements</span> <span class="var">AuthState</span>{ <span class="fn">login</span>(){<span class="kw">return</span> <span class="str">'already in'</span>} <span class="fn">logout</span>(){<span class="kw">return</span> <span class="str">'bye'</span>} }
+<span class="kw">class</span> <span class="var">Auth</span>{ s:<span class="var">AuthState</span>=<span class="kw">new</span> <span class="var">Guest</span>(); <span class="fn">set</span>(s:<span class="var">AuthState</span>){<span class="kw">this</span>.s=s} }
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. TEMPLATE METHOD -->
+    <section data-title="Template Method — скелет алгоритма">
+      <h2>Template Method</h2>
+      <div class="meta"><span class="pill">Перегружаемые шаги</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> общий алгоритм одинаков, детали различаются.
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">abstract class</span> <span class="var">Builder</span>{
+  <span class="fn">build</span>(){ <span class="kw">return</span> [<span class="kw">this</span>.<span class="fn">stepA</span>(), <span class="kw">this</span>.<span class="fn">stepB</span>()].<span class="fn">join</span>(<span class="str">""</span>) }
+  <span class="kw">protected</span> <span class="kw">abstract</span> <span class="fn">stepA</span>():<span class="kw">string</span>; <span class="kw">protected</span> <span class="kw">abstract</span> <span class="fn">stepB</span>():<span class="kw">string</span>;
+}
+<span class="kw">class</span> <span class="var">HtmlBuilder</span> <span class="kw">extends</span> <span class="var">Builder</span>{ <span class="fn">stepA</span>(){<span class="kw">return</span> <span class="str">'&lt;div&gt;'</span>} <span class="fn">stepB</span>(){<span class="kw">return</span> <span class="str">'&lt;/div&gt;'</span>} }
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 9. VISITOR -->
+    <section data-title="Visitor — новые операции без изменения классов">
+      <h2>Visitor</h2>
+      <div class="meta"><span class="pill">Двойная диспетчеризация</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> нужно добавлять операции над иерархией без изменения самих узлов.
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">interface</span> <span class="var">Node</span>{ <span class="fn">accept</span>(v:<span class="var">Visitor</span>):<span class="kw">void</span> }
+<span class="kw">interface</span> <span class="var">Visitor</span>{ <span class="fn">text</span>(n:<span class="var">TextNode</span>):<span class="kw">void</span>; <span class="fn">img</span>(n:<span class="var">ImgNode</span>):<span class="kw">void</span> }
+<span class="kw">class</span> <span class="var">TextNode</span> <span class="kw">implements</span> <span class="var">Node</span>{ <span class="kw">constructor</span>(<span class="kw">public</span> t:<span class="kw">string</span>){} <span class="fn">accept</span>(v:<span class="var">Visitor</span>){v.<span class="fn">text</span>(<span class="kw">this</span>) }}
+<span class="kw">class</span> <span class="var">ImgNode</span>  <span class="kw">implements</span> <span class="var">Node</span>{ <span class="kw">constructor</span>(<span class="kw">public</span> src:<span class="kw">string</span>){} <span class="fn">accept</span>(v:<span class="var">Visitor</span>){v.<span class="fn">img</span>(<span class="kw">this</span>) }}
+<span class="kw">class</span> <span class="var">Renderer</span> <span class="kw">implements</span> <span class="var">Visitor</span>{ <span class="fn">text</span>(n){console.<span class="fn">log</span>(n.t)} <span class="fn">img</span>(n){console.<span class="fn">log</span>(n.src)} }
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. CHAIN OF RESPONSIBILITY -->
+    <section data-title="Chain of Responsibility — цепочка обработчиков">
+      <h2>Chain of Responsibility</h2>
+      <div class="meta"><span class="pill">Пробрасываем запрос пока кто-то не обработает</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> валидаторы/middleware/фильтры.
+        </div>
+        <div class="card col-7">
+<pre><code><span class="kw">type</span> <span class="var">Handler</span> = (ctx:any, next:()=&gt;<span class="kw">void</span>)=&gt;<span class="kw">void</span>;
+<span class="kw">const</span> chain=(...hs:<span class="var">Handler</span>[])=&gt;(ctx:any)=&gt;{
+  <span class="kw">let</span> i=-1; <span class="kw">const</span> run=(k=<span class="kw">0</span>)=&gt;{<span class="kw">if</span>(k&lt;hs.length){i=k; hs[k](ctx,()=&gt;run(k+1))}}
+  run();
+}
+<span class="kw">const</span> auth:<span class="var">Handler</span>=(ctx,next)=&gt;{ <span class="kw">if</span>(ctx.user) next(); <span class="kw">else</span> ctx.err=<span class="str">'401'</span> }
+<span class="kw">const</span> log:<span class="var">Handler</span>=(ctx,next)=&gt;{ ctx.logs=(ctx.logs||[]).concat(<span class="str">'hit'</span>); next() }
+<span class="kw">const</span> app=chain(auth,log);
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- 11. INTERPRETER -->
+    <section data-title="Interpreter — мини-языки">
+      <h2>Interpreter</h2>
+      <div class="meta"><span class="pill">DSL/правила</span></div>
+      <div class="grid">
+        <div class="card col-5">
+          <b>Когда:</b> часто интерпретируем выражения из ограниченного языка (фильтры, калькуляторы).
+        </div>
+        <div class="card col-7">
+<pre><code><span class="cm">// Наивный интерпретатор: "2 3 + 4 *" (RPN)</span>
+<span class="kw">const</span> evalRPN=(s:<span class="kw">string</span>)=&gt;s.split(<span class="str">' '</span>).reduce((st,t)=&gt;{
+  <span class="kw">if</span>(<span class="str">'+-*/'</span>.includes(t)){ <span class="kw">const</span> b=+st.pop()!, a=+st.pop()!; st.push(<span class="kw">eval</span>(a+t+b as any)) }
+  <span class="kw">else</span> st.push(t); <span class="kw">return</span> st;
+},[] as <span class="kw">string</span>[])[0]
+</code></pre>
+        </div>
+      </div>
+    </section>
+
+    <!-- ЗАКЛЮЧЕНИЕ -->
+    <section data-title="Итого и как выбирать">
+      <h2>Как выбирать паттерн</h2>
+      <div class="grid">
+        <div class="card">
+          <ul>
+            <li><b>Есть варианты алгоритма?</b> → Strategy.</li>
+            <li><b>Нужно уведомлять многих?</b> → Observer.</li>
+            <li><b>История действий?</b> → Command + Memento.</li>
+            <li><b>Разные состояния?</b> → State.</li>
+            <li><b>Единый обход?</b> → Iterator.</li>
+            <li><b>Компоненты «шумят» связями?</b> → Mediator.</li>
+            <li><b>Новые операции над иерархией?</b> → Visitor.</li>
+            <li><b>Конвейер проверок?</b> → Chain of Responsibility.</li>
+            <li><b>Правила/мини-язык?</b> → Interpreter.</li>
+          </ul>
+        </div>
+        <div class="card">
+          <b>Rule of thumb:</b> минимизируй связность, максимизируй читаемость сценариев. Паттерн — это <em>лексика</em>, не самоцель.
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<!-- Controls -->
+<div class="controls">
+  <button class="btn ghost" id="modeBtn" title="Подсветка активного блока (H)">⌗ Подсветка</button>
+  <button class="btn" id="prevBtn" title="Предыдущий (←)">← Предыдущий</button>
+  <button class="btn" id="nextBtn" title="Следующий (→)">Следующий →</button>
+  <span class="hint">Нажми <span class="kbd">?</span> для справки</span>
+</div>
+
+<!-- Help modal (tiny, inline) -->
+<dialog id="help" style="border:none; border-radius:12px; padding:18px; background:var(--panel); color:var(--ink); box-shadow:0 20px 70px rgba(0,0,0,.25)">
+  <b>Горячие клавиши</b>
+  <ul style="margin:10px 0 0 18px">
+    <li><span class="kbd">→</span>/<span class="kbd">←</span> — следующий/предыдущий раздел</li>
+    <li><span class="kbd">↑</span>/<span class="kbd">↓</span> — прокрутка одного раздела</li>
+    <li><span class="kbd">/</span> — фокус на поиск</li>
+    <li><span class="kbd">H</span> — подсветить активный блок</li>
+    <li><span class="kbd">Esc</span> — закрыть</li>
+  </ul>
+  <form method="dialog" style="margin-top:12px; text-align:right"><button class="btn">Закрыть</button></form>
+</dialog>
+
+<script>
+  // --- Table of contents generation ---
+  const slides = [...document.querySelectorAll('main section')];
+  const toc = document.getElementById('toc');
+  slides.forEach((sec, i) => {
+    const id = 's'+i; sec.id = id;
+    const a = document.createElement('a');
+    a.href = '#'+id;
+    a.innerHTML = '• ' + (sec.dataset.title || sec.querySelector('h2')?.textContent);
+    toc.appendChild(a);
+  });
+
+  // --- Reveal on intersect + progress ---
+  const reveal = new IntersectionObserver(es=>{
+    es.forEach(e=>{ if(e.isIntersecting) e.target.classList.add('revealed') });
+  },{threshold:.15});
+  slides.forEach(s=>reveal.observe(s));
+
+  const progress = document.getElementById('progress');
+  const setProgress = () => {
+    const total = document.body.scrollHeight - innerHeight;
+    const p = Math.max(0, Math.min(1, scrollY / (total||1)));
+    progress.style.width = (p*100)+'%';
+    // highlight active toc
+    let activeIndex = 0;
+    for (let i=0;i<slides.length;i++){
+      const rect = slides[i].getBoundingClientRect();
+      if (rect.top <= innerHeight*0.35) activeIndex = i;
+    }
+    [...toc.children].forEach((a,idx)=>a.classList.toggle('active', idx===activeIndex));
+  };
+  addEventListener('scroll', setProgress, {passive:true});
+  addEventListener('resize', setProgress);
+  setProgress();
+
+  // --- Keyboard navigation ---
+  const goto = (dir) => {
+    const y = scrollY + (dir>0 ? innerHeight*0.9 : -innerHeight*0.9);
+    window.scrollTo({top: y, behavior:'smooth'});
+  };
+  document.getElementById('nextBtn').onclick = () => goto(1);
+  document.getElementById('prevBtn').onclick = () => goto(-1);
+
+  addEventListener('keydown', (e)=>{
+    const tag = (e.target.tagName||'').toLowerCase();
+    const inInput = tag==='input' || tag==='textarea' || e.target.isContentEditable;
+    if (e.key==='ArrowRight' && !inInput){ e.preventDefault(); goto(1); }
+    if (e.key==='ArrowLeft'  && !inInput){ e.preventDefault(); goto(-1); }
+    if (e.key==='ArrowDown'  && !inInput){ e.preventDefault(); window.scrollBy({top:innerHeight*0.6, behavior:'smooth'}) }
+    if (e.key==='ArrowUp'    && !inInput){ e.preventDefault(); window.scrollBy({top:-innerHeight*0.6, behavior:'smooth'}) }
+    if (e.key==='/' && !inInput){ e.preventDefault(); document.getElementById('q').focus(); }
+    if (e.key==='?' ){ e.preventDefault(); document.getElementById('help').showModal(); }
+    if (e.key==='Escape'){ document.getElementById('help').close(); }
+    if (e.key.toLowerCase()==='h'){ toggleHighlight(); }
+  });
+
+  // --- Spotlight highlight for the section in view ---
+  let highlighted = false;
+  const toggleHighlight = () => {
+    highlighted = !highlighted;
+    const mid = innerHeight*0.4;
+    slides.forEach(s=>{
+      const r=s.getBoundingClientRect();
+      const vis = r.top<=mid && r.bottom>=mid;
+      s.classList.toggle('hl', highlighted && vis);
+    });
+  };
+  document.getElementById('modeBtn').onclick = toggleHighlight;
+
+  // --- Simple search & mark ---
+  const q = document.getElementById('q');
+  q.addEventListener('input', ()=>{
+    const term = q.value.trim().toLowerCase();
+    slides.forEach(s=>{
+      // remove old marks
+      s.querySelectorAll('mark').forEach(m=>{
+        const t = document.createTextNode(m.textContent); m.replaceWith(t);
+      });
+      if (!term) { s.style.display=''; return; }
+      const txt = s.textContent.toLowerCase();
+      s.style.display = txt.includes(term) ? '' : 'none';
+      if (txt.includes(term)){ // naive marking in headings only
+        const h = s.querySelector('h2'); if(!h) return;
+        const t = h.textContent;
+        const idx = t.toLowerCase().indexOf(term);
+        if (idx>=0){
+          const frag = document.createElement('span');
+          frag.innerHTML = t.substring(0,idx) + '<mark>' + t.substring(idx, idx+term.length) + '</mark>' + t.substring(idx+term.length);
+          h.replaceChildren(frag);
+        }
+      }
+    });
+  });
+
+  // focus search by "/" hint
+  addEventListener('keydown', e=>{
+    if(e.key==='/' && document.activeElement!==q){ e.preventDefault(); q.focus(); }
+  });
+</script>
+</body>
+</html>
